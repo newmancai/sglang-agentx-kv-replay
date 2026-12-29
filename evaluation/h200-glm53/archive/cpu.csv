@@ -1,0 +1,9 @@
+﻿case,requests,median_ms_8seeds,p95_ms_8seeds_exclusive,peak_traced_KiB
+boundary-serial,20,6.9518,7.8556,42.6
+fit-serial,16,9.3499,9.8357,63.8
+pressure-serial,18,18.8845,22.2239,68.4
+branch-serial,14,7.517,8.4166,45.7
+fit-parallel,16,11.6174,13.4319,68.0
+pressure-parallel,18,19.5238,20.4448,73.2
+transfer-serial,18,15.6793,16.1794,69.0
+shift-serial,18,23.14,30.8758,69.7

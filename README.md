@@ -2,9 +2,7 @@
 
 [Open in ModelScope · 匿名轨迹与源码包](https://modelscope.cn/datasets/pastyou/sglang-agentx-kv-replay) · [魔搭 AI 公开赛 2027 课题 3.2](https://msdo-aiht2027-desk.ms.show/3.2.html) · [Apache-2.0](LICENSE) · 0.8.2.dev0
 
-工具调用会推迟下一轮请求。等待期间，其他会话可能已经挤掉了可复用的前缀。这个项目用 CPU 回放多轮 Agent 请求，研究请求到达顺序、分页和缓存淘汰怎样改变 KV 命中率。
-
-**从一个反例开始。** 在 Qwen3.5-0.8B 的串行 LRU 合成实验中，只改下一次输入的第 512 个 token，GPU 就能多恢复 64 个 token。CPU 和 GPU 的前 29 个事件仍然一致，到第 30 个事件才第一次分歧。运行下方的离线检查，可以复核两轮控制组和这个[反例](native/p04/README.md#3-反例保留在验收中)。
+本项目使用 AgentX Weka 多轮轨迹进行 CPU 闭环回放，比较离线仿真预测与 SGLang 真实服务的 KV 缓存命中率。仓库提供两组独立实验的代码与数据，包括 [GLM-5.3-Flash 在 H200 上的逐请求对照](evaluation/h200-glm53/README.md)和 [Qwen3.5-0.8B 在 RTX 5090 上的逐事件对照](native/p04/README.md)。
 
 [轨迹格式](FORMAT.md) · [12 个评测子集](evaluation/inputs) · [原生调度和缓存调用链](native/CALL_CHAIN.md) · [CPU/GPU 事件对照](native/p04/events.csv) · [本地评测进度](docs/competition.md)
 
@@ -14,10 +12,19 @@
 
 | 入口 | 已验证范围 | 限制 |
 |---|---|---|
+| [H200 上的 GLM-5.3-Flash](evaluation/h200-glm53/README.md) | TP4 真机，460 条逐请求对账。最终九组的平均绝对误差 3.821 个百分点 | 单容量 LRU，短输出并发高估 22.924 个百分点 |
 | [原生 CPU 仿真](native/p0/README.md) | Qwen 与 GLM，两个上游提交，Python 树、分页、四策略压力用例和 overlap 时钟 | 合成输入验证实现差异，未评测线上时延 |
 | [Rust TreeCore 对账](native/p04/README.md) | Qwen3.5-0.8B，CPU 与 5090 两轮配对，控制组每轮 180 个事件语义一致 | 同版、串行、LRU。另有生成 token 改变下一轮前缀的反例 |
 | [未知输出闭环](native/p04/closed.py) | Weka 单树 22 个请求，工具等待、子代理依赖、回撤与采样停止 | 原生路径尚无四策略多容量的独立留出成绩 |
 | [独立 CPU 包](docs/cache-audit.md) | `agentx-sim` 保留历史回归，`resolve` 从本地配置解析 Qwen GDN 与 GLM KDA | 默认 CLI 使用独立模型。原生实验从源码目录运行 |
+
+## H200 实验结果
+
+[最终 156 条明细](evaluation/h200-glm53/final.csv) · [全部 460 条对账](evaluation/h200-glm53/paired.csv) · [分组评分](evaluation/h200-glm53/scores.csv) · [实验报告](evaluation/h200-glm53/REPORT.md) · [复现指南](evaluation/h200-glm53/REPRODUCE.md)
+
+在 4 张 H200 上以 SGLang 1.0.1、TP4 和单容量 LRU 运行 GLM-5.3-Flash，KV 池与 KDA 状态池分开配置。最终九组覆盖 8 棵 Weka 树、156 次回放、8,264,768 个输入 token。预测端仅获得统一输出上限。封存的旧版基线、上限取半和均匀分层抽样分别得到 24.011、6.661、3.821 个百分点的平均绝对误差。最大绝对误差为 22.924 个百分点，出现在短输出并发组。开发版重新解析配置后，八个种子的命中数与封存抽样结果逐请求相同。计时、缓存语义和输出先验均有变化。
+
+这组结果来自独立 CPU 仿真器和真实 SGLang 服务的配对。原生 Rust TreeCore 的跨设备验证使用 Qwen。两套证据分开记录，H200 结果仍未达到四策略、多容量的比赛验收要求。
 
 ## 无 GPU 复查
 
@@ -27,7 +34,10 @@
 python -I -B native/p0/verify.py
 python -I -B native/p04/verify.py
 python -I -B native/p04/test_replay.py -v
+python -I -B evaluation/h200-glm53/verify.py
 ```
+
+如需复核 H200 的 681 条历史预测与全部 241 行评分，安装 Git 后运行 `python -I -B evaluation/h200-glm53/history.py`。源码包内附复算所需的 0.8.1 源码，支持离线执行。
 
 完整回归使用可选的测试和服务端依赖，在仓库根目录执行以下命令。无需连接外部推理服务。
 

@@ -1,0 +1,302 @@
+diff --git a/src/sglang_simulator_agentx/cache.py b/src/sglang_simulator_agentx/cache.py
+index d4e199e..8265414 100644
+--- a/src/sglang_simulator_agentx/cache.py
++++ b/src/sglang_simulator_agentx/cache.py
+@@ -24,12 +24,24 @@ class CacheLayout:
+     state_bytes: int = GDN_BYTES
+     sink_bytes: int = SINK_BYTES
+     track: int = TRACK
++    checkpoint_grid: int = BLOCK
++    hybrid_cache_checkpoints_level: int = 3
++    page_size: int = 1
+ 
+     def __post_init__(self):
+         if self.kv_bytes <= 0 or min(self.state_bytes, self.sink_bytes) < 0:
+             raise ValueError("Invalid cache sizes")
+         if self.track <= 0 or self.track % BLOCK:
+             raise ValueError("Tracking interval must align with cache blocks")
++        grid = self.checkpoint_grid
++        if grid <= 0 or grid % BLOCK or CHUNK % grid or self.track % grid:
++            raise ValueError("Invalid prefill checkpoint grid")
++        if self.hybrid_cache_checkpoints_level not in (2, 3):
++            raise ValueError("Expected hybrid checkpoint level 2 or 3")
++        if self.page_size != 1 and (
++            self.page_size <= 0 or self.page_size % BLOCK or grid % self.page_size
++        ):
++            raise ValueError("KV pages must align with blocks and checkpoints")
+ 
+ 
+ HYBRID = CacheLayout()
+@@ -69,6 +81,11 @@ class Cache:
+         self.state_bytes = layout.state_bytes
+         self.work_bytes = 3 * self.state_bytes
+         self.track = layout.track
++        self.checkpoint_grid = layout.checkpoint_grid
++        self.page_size = layout.page_size
++        self.defer_chunks = (
++            bool(self.state_bytes) and layout.hybrid_cache_checkpoints_level == 2
++        )
+         self.capacity = capacity
+         self.track_limit = (
+             capacity - self.work_bytes - self.state_bytes
+@@ -125,25 +142,33 @@ class Cache:
+         node.parent, node.blocks = mid, suffix
+         return mid
+ 
+-    @staticmethod
+-    def _blocks(turn, pos, limit):
++    def _unit(self, turn):
++        return max(self.page_size, 1 if turn.input_ids is not None else BLOCK)
++
++    def _blocks(self, turn, pos, limit):
+         # Explicit histories have token-sized edges. Weka's compact IDs
+         # describe whole blocks. Never guess a token inside an unknown block.
+         explicit = turn.input_ids is not None
+         data = turn.input_ids if explicit else turn.blocks
+-        values = data[pos:limit]
++        step = self._unit(turn) // (1 if explicit else BLOCK)
++        if step == 1:
++            values = data[pos:limit]
++        else:
++            # A radix edge must distinguish pages sharing only their first block.
++            values = tuple(
++                data[i : i + step]
++                for i in range(pos * step, min(limit * step, len(data)), step)
++            )
+         if not pos and values:
+             values = ((turn.tree, explicit, values[0]),) + values[1:]
+         return values + (None,) * (limit - pos - len(values))
+ 
+     def _follow(self, turn, parent, end):
+         # Adjacent page-1 edges may overlap one block without sharing its KV.
+-        explicit = turn.input_ids is not None
+-        unit = 1 if explicit else BLOCK
+-        data = turn.input_ids if explicit else turn.blocks
++        unit = self._unit(turn)
+         pos = parent.depth // unit
+-        key = data[pos] if pos < len(data) else None
+-        child = parent.children.get(key if pos else (turn.tree, explicit, key))
++        key = self._blocks(turn, pos, pos + 1)[0]
++        child = parent.children.get(key)
+         if child is None:
+             return None
+         node = self.nodes[child]
+@@ -158,6 +183,7 @@ class Cache:
+         stop = turn.size + replay - (not probe)
+         if turn.input_ids is not None:
+             stop = min(stop, turn.size)
++        stop -= stop % self.page_size
+         cursor = joint = 0
+         while self.nodes[cursor].depth < stop:
+             nxt = self._follow(turn, self.nodes[cursor], stop)
+@@ -221,32 +247,39 @@ class Cache:
+ 
+     def extend_end(self, past, limit, total, branch):
+         """Mirror PrefillPlan.preferred_cut on the last available state grid."""
+-        branch = branch // BLOCK * BLOCK
++        grid = self.checkpoint_grid
++        branch = branch // grid * grid
+         if (
+             self.state_bytes
+-            and past < branch <= total - BLOCK
+-            and total - past - limit < BLOCK
+-            and (branch - past) % BLOCK == 0
++            and past < branch <= total - grid
++            and total - past - limit < grid
++            and (branch - past) % grid == 0
+         ):
+             return branch
++        if total - past > limit:
++            limit -= limit % self.page_size
+         return min(past + limit, total)
+ 
+     def checkpoint(self, turn, past, end, branch):
+         # The grid starts at the extend prefix, including after a retraction.
+-        branch = branch // BLOCK * BLOCK
+-        depth = end - (end - past) % BLOCK
++        grid = self.checkpoint_grid
++        branch = branch // grid * grid
++        depth = end - (end - past) % grid
+         if (
+             self.state_bytes
+-            and past < branch < end <= turn.size - BLOCK
+-            and (branch - past) % BLOCK == 0
++            and past < branch < end <= turn.size - grid
++            and (branch - past) % grid == 0
+         ):
+             depth = branch
++        # SRT level 2 only publishes a running checkpoint at a known branch.
++        # Other chunks remain private until the final tracked state is donated.
++        defer = self.defer_chunks and depth != branch
+         if depth > past:
+-            if self.dropped or depth != end:
++            if self.dropped or defer or depth != end:
+                 self.deferred[turn.key] = depth
+             else:
+                 self.deferred.pop(turn.key, None)
+-        if self.dropped:
++        if self.dropped or defer:
+             self.dropped = False
+             self.charge(turn.key, end - past)
+             return
+@@ -254,7 +287,7 @@ class Cache:
+         # The unpublished suffix stays live across the next allocation.
+         protected = self.nodes[self.active[turn.key][0]].depth
+         if depth <= past:
+-            if protected % BLOCK:
++            if protected % grid:
+                 self.deferred.setdefault(turn.key, protected)
+             self.charge(turn.key, end - past)
+             return
+@@ -323,7 +356,7 @@ class Cache:
+             parent = self.nodes[cursor]
+             nxt = self._follow(turn, parent, end)
+             if nxt is None:
+-                unit = 1 if turn.input_ids is not None else BLOCK
++                unit = self._unit(turn)
+                 blocks = self._blocks(turn, parent.depth // unit, -(-end // unit))
+                 nxt = self._add(
+                     Node(cursor, blocks, end, self.clock, turn.priority, end, hits=1)
+@@ -341,20 +374,37 @@ class Cache:
+                 node.priority = max(node.priority, turn.priority)
+             cursor = nxt
+         self._touch(cursor)
++        if self.defer_chunks:
++            # The request still locks the matched prefix during insertion.
++            self._evict_excess_path_states(cursor)
+         self.active[turn.key] = cursor, work
+         self.need_state &= self.used - self.capacity <= self.state_bytes
+ 
++    def _evict_excess_path_states(self, tail):
++        # The default level-2 cap is soft. Forks and active states survive.
++        pinned = {i for i, _ in self.active.values()}
++        i = self.nodes[tail].parent
++        while i:
++            node = self.nodes[i]
++            if node.state and i not in pinned and len(node.children) == 1:
++                self.evict(i)
++            i = node.parent
++
+     def finish(self, turn, generated=0):
+         node_id, work = self.active[turn.key]
+         depth = (turn.size + max(0, generated - 1)) // self.track * self.track
+         tracked = self.deferred.pop(turn.key, None)
++        if self.defer_chunks:
++            tracked = max(tracked or 0, depth)
+         if tracked is not None:
+             # No tracking slot at prefill. Donate the live state as a single
+             # edge at release, without inventing an intermediate checkpoint.
+             end = max(tracked, depth) if depth > turn.size else tracked
+             self.publish(turn, end)
+             node_id, work = self.active[turn.key]
+-        limit = turn.size if not self.state_bytes else turn.size // BLOCK * BLOCK
++        grid = self.checkpoint_grid
++        alignment = grid if self.state_bytes else self.page_size
++        limit = turn.size // alignment * alignment
+         while tracked is None and self.nodes[node_id].depth < limit:
+             self.publish(turn, min(limit, self.nodes[node_id].depth + CHUNK))
+             node_id, work = self.active[turn.key]
+diff --git a/src/sglang_simulator_agentx/engine.py b/src/sglang_simulator_agentx/engine.py
+index d1b27e1..a1390c7 100644
+--- a/src/sglang_simulator_agentx/engine.py
++++ b/src/sglang_simulator_agentx/engine.py
+@@ -14,7 +14,6 @@ from .cost import (
+     output_limit,
+ )
+ from .schedule_policy import rank_lpm
+-from .trace import BLOCK
+ 
+ 
+ class Engine:
+@@ -300,7 +299,8 @@ class Engine:
+             track = past < t.size + row.get("replay_tokens", 0) and (
+                 end >= t.size or t.size <= self.cache.track_limit
+             )
+-            while not self.cache.reserve_chunk(width, track and end - past >= BLOCK):
++            checkpoint = track and end - past >= self.cache.checkpoint_grid
++            while not self.cache.reserve_chunk(width, checkpoint):
+                 if policy is None:
+                     return
+                 self.cache.reclaim(policy)
+diff --git a/test/test_cache.py b/test/test_cache.py
+index b7b9573..5e88f61 100644
+--- a/test/test_cache.py
++++ b/test/test_cache.py
+@@ -8,6 +8,7 @@ from sglang_simulator_agentx.cache import (
+     KV_BYTES,
+     POLICIES,
+     Cache,
++    CacheLayout,
+     Node,
+     rank,
+ )
+@@ -25,6 +26,69 @@ def commit(cache, t):
+     return answer
+ 
+ 
++@pytest.mark.parametrize("blocks", [3, 4, 5, 7, 8, 9, 63, 64, 65, 130])
++def test_prefill_checkpoint_grid(blocks):
++    cache = Cache(1 << 30, CacheLayout(checkpoint_grid=256))
++    commit(cache, make("a", range(blocks)))
++    hit = blocks // 4 * 256
++    assert cache.admit(make("b", range(blocks + 8))) == (hit, hit)
++
++
++def test_grid_rejects_partial_page():
++    with pytest.raises(ValueError):
++        CacheLayout(checkpoint_grid=192)
++    cache = Cache(1 << 30, CacheLayout(checkpoint_grid=256))
++    t = make("a", range(70))
++    cache.admit(t)
++    cache.checkpoint(t, 0, 4032, 0)
++    assert cache.nodes[cache.active[t.key][0]].depth == 3840
++    assert cache.extend_end(0, 4096, 4096, 4032) == 3840
++
++
++def test_level_two_branch_and_tail():
++    layout = CacheLayout(checkpoint_grid=256, hybrid_cache_checkpoints_level=2)
++    cache = Cache(1 << 30, layout)
++    first = make("a", range(80))
++    peer = make("b", [*range(64), 900, 901, 902, 903])
++    cache.admit(first)
++    cache.checkpoint(first, 0, 4096, 0)
++    assert cache.active["a"][0] == 0
++    cache.checkpoint(first, 4096, 5120, 0)
++    cache.finish(first)
++    assert cache.admit(peer) == (4096, 0)
++    cache.checkpoint(peer, 0, 4096, 4096)
++    cache.checkpoint(peer, 4096, 4352, 4096)
++    cache.finish(peer)
++    assert cache.admit(make("c", [*range(64), 910])) == (4096, 4096)
++
++
++def test_level_two_removes_linear_state_only():
++    cache = Cache(
++        1 << 30, CacheLayout(checkpoint_grid=256, hybrid_cache_checkpoints_level=2)
++    )
++    commit(cache, make("a", range(64)))
++    commit(cache, make("b", range(128)))
++    assert len(cache.states) == 2
++    commit(cache, make("c", range(192)))
++    assert len(cache.states) == 2
++    assert cache.admit(make("d", [*range(64), 910])) == (4096, 0)
++
++
++def test_shared_partial_page_has_distinct_children():
++    layout = CacheLayout(
++        page_size=256, checkpoint_grid=256, hybrid_cache_checkpoints_level=2
++    )
++    cache = Cache(1 << 30, layout)
++    first = make("a", range(12))
++    second = make("b", [*range(9), 16, 17, 18])
++    commit(cache, first)
++    assert cache.admit(second) == (512, 0)
++    cache.checkpoint(second, 0, 512, 512)
++    cache.checkpoint(second, 512, 768, 512)
++    cache.finish(second)
++    assert cache.admit(make("c", [*range(9), 23])) == (512, 512)
++
++
+ def test_ancestor_state_independent():
+     cache = Cache(4096 * 4 * KV_BYTES + 5 * GDN_BYTES)
+     commit(cache, make("a", range(128)))

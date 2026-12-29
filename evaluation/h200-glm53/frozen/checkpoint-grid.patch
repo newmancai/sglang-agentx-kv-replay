@@ -1,0 +1,143 @@
+diff --git a/src/sglang_simulator_agentx/cache.py b/src/sglang_simulator_agentx/cache.py
+index d4e199e..e8e4342 100644
+--- a/src/sglang_simulator_agentx/cache.py
++++ b/src/sglang_simulator_agentx/cache.py
+@@ -24,12 +24,16 @@ class CacheLayout:
+     state_bytes: int = GDN_BYTES
+     sink_bytes: int = SINK_BYTES
+     track: int = TRACK
++    checkpoint_grid: int = BLOCK
+ 
+     def __post_init__(self):
+         if self.kv_bytes <= 0 or min(self.state_bytes, self.sink_bytes) < 0:
+             raise ValueError("Invalid cache sizes")
+         if self.track <= 0 or self.track % BLOCK:
+             raise ValueError("Tracking interval must align with cache blocks")
++        grid = self.checkpoint_grid
++        if grid <= 0 or grid % BLOCK or CHUNK % grid or self.track % grid:
++            raise ValueError("Invalid prefill checkpoint grid")
+ 
+ 
+ HYBRID = CacheLayout()
+@@ -69,6 +73,7 @@ class Cache:
+         self.state_bytes = layout.state_bytes
+         self.work_bytes = 3 * self.state_bytes
+         self.track = layout.track
++        self.checkpoint_grid = layout.checkpoint_grid
+         self.capacity = capacity
+         self.track_limit = (
+             capacity - self.work_bytes - self.state_bytes
+@@ -221,24 +226,26 @@ class Cache:
+ 
+     def extend_end(self, past, limit, total, branch):
+         """Mirror PrefillPlan.preferred_cut on the last available state grid."""
+-        branch = branch // BLOCK * BLOCK
++        grid = self.checkpoint_grid
++        branch = branch // grid * grid
+         if (
+             self.state_bytes
+-            and past < branch <= total - BLOCK
+-            and total - past - limit < BLOCK
+-            and (branch - past) % BLOCK == 0
++            and past < branch <= total - grid
++            and total - past - limit < grid
++            and (branch - past) % grid == 0
+         ):
+             return branch
+         return min(past + limit, total)
+ 
+     def checkpoint(self, turn, past, end, branch):
+         # The grid starts at the extend prefix, including after a retraction.
+-        branch = branch // BLOCK * BLOCK
+-        depth = end - (end - past) % BLOCK
++        grid = self.checkpoint_grid
++        branch = branch // grid * grid
++        depth = end - (end - past) % grid
+         if (
+             self.state_bytes
+-            and past < branch < end <= turn.size - BLOCK
+-            and (branch - past) % BLOCK == 0
++            and past < branch < end <= turn.size - grid
++            and (branch - past) % grid == 0
+         ):
+             depth = branch
+         if depth > past:
+@@ -254,7 +261,7 @@ class Cache:
+         # The unpublished suffix stays live across the next allocation.
+         protected = self.nodes[self.active[turn.key][0]].depth
+         if depth <= past:
+-            if protected % BLOCK:
++            if protected % grid:
+                 self.deferred.setdefault(turn.key, protected)
+             self.charge(turn.key, end - past)
+             return
+@@ -354,7 +361,8 @@ class Cache:
+             end = max(tracked, depth) if depth > turn.size else tracked
+             self.publish(turn, end)
+             node_id, work = self.active[turn.key]
+-        limit = turn.size if not self.state_bytes else turn.size // BLOCK * BLOCK
++        grid = self.checkpoint_grid
++        limit = turn.size if not self.state_bytes else turn.size // grid * grid
+         while tracked is None and self.nodes[node_id].depth < limit:
+             self.publish(turn, min(limit, self.nodes[node_id].depth + CHUNK))
+             node_id, work = self.active[turn.key]
+diff --git a/src/sglang_simulator_agentx/engine.py b/src/sglang_simulator_agentx/engine.py
+index d1b27e1..a1390c7 100644
+--- a/src/sglang_simulator_agentx/engine.py
++++ b/src/sglang_simulator_agentx/engine.py
+@@ -14,7 +14,6 @@ from .cost import (
+     output_limit,
+ )
+ from .schedule_policy import rank_lpm
+-from .trace import BLOCK
+ 
+ 
+ class Engine:
+@@ -300,7 +299,8 @@ class Engine:
+             track = past < t.size + row.get("replay_tokens", 0) and (
+                 end >= t.size or t.size <= self.cache.track_limit
+             )
+-            while not self.cache.reserve_chunk(width, track and end - past >= BLOCK):
++            checkpoint = track and end - past >= self.cache.checkpoint_grid
++            while not self.cache.reserve_chunk(width, checkpoint):
+                 if policy is None:
+                     return
+                 self.cache.reclaim(policy)
+diff --git a/test/test_cache.py b/test/test_cache.py
+index b7b9573..7b9baba 100644
+--- a/test/test_cache.py
++++ b/test/test_cache.py
+@@ -8,6 +8,7 @@ from sglang_simulator_agentx.cache import (
+     KV_BYTES,
+     POLICIES,
+     Cache,
++    CacheLayout,
+     Node,
+     rank,
+ )
+@@ -25,6 +26,25 @@ def commit(cache, t):
+     return answer
+ 
+ 
++@pytest.mark.parametrize("blocks", [3, 4, 5, 7, 8, 9, 63, 64, 65, 130])
++def test_prefill_checkpoint_grid(blocks):
++    cache = Cache(1 << 30, CacheLayout(checkpoint_grid=256))
++    commit(cache, make("a", range(blocks)))
++    hit = blocks // 4 * 256
++    assert cache.admit(make("b", range(blocks + 8))) == (hit, hit)
++
++
++def test_grid_rejects_partial_page():
++    with pytest.raises(ValueError):
++        CacheLayout(checkpoint_grid=192)
++    cache = Cache(1 << 30, CacheLayout(checkpoint_grid=256))
++    t = make("a", range(70))
++    cache.admit(t)
++    cache.checkpoint(t, 0, 4032, 0)
++    assert cache.nodes[cache.active[t.key][0]].depth == 3840
++    assert cache.extend_end(0, 4096, 4096, 4032) == 3840
++
++
+ def test_ancestor_state_independent():
+     cache = Cache(4096 * 4 * KV_BYTES + 5 * GDN_BYTES)
+     commit(cache, make("a", range(128)))

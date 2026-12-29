@@ -141,6 +141,6 @@ python benchmark/verify_configs.py local/no-overlap --disable-overlap
 
 本地验证使用单进程，屏蔽 GPU，BLAS 和 OpenMP 线程上限设为 1，未改变 CPU 亲和性。158 项测试通过，另将 `test_cross_config_paths` 扩到每模型 128 个随机种子，256 组中四策略共享跳步与独立逐步路径的请求键、Full、状态命中、入场、结束、输出一致。该测试验证仿真内部一致性，不替代 GPU 对照。干净 Python 3.12 虚拟环境成功离线安装开发轮包，两个配置都可解析，安装后 Qwen W2MP 的 TLRU 单种子回放包含 91 个请求。核心未引入第三方运行依赖。
 
-GLM GPU 配对使用单独封存的请求与计时记录。仓库提供[逐组汇总](cache-regression.csv)、[模型配置](../examples/cache/glm.json)和[服务配置](../examples/cache/glm-server.json)，可复查配置解析与误差。GPU 原始日志和依赖这些日志的本地脚本未随仓库发布。
+GLM GPU 配对的[脱敏实验包](../evaluation/h200-glm53/README.md)保留了[逐请求记录](../evaluation/h200-glm53/paired.csv)、计时标定、封存预测与评测脚本。运行 `python -I -B evaluation/h200-glm53/verify.py` 可核对[逐组汇总](cache-regression.csv)、[模型配置](../examples/cache/glm.json)和[服务配置](../examples/cache/glm-server.json)。[复现指南](../evaluation/h200-glm53/REPRODUCE.md)还提供历史补丁的隔离重算步骤。
 
 下一轮最小实机验证应选择独立实例，只对首次分歧前后的短窗口记录调度步号、请求键、Full 与可恢复深度、批次成员、状态槽余量、锁与驱逐原因。对同一序列分别施加 KV 压力和状态压力。达到事件对齐后，再用新树验证未知输出下的命中与策略排序。现阶段不据此调整生产调度。

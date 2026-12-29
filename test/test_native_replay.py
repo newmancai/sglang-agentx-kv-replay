@@ -18,3 +18,12 @@ def test_native_replay(script, tmp_path):
         cwd=tmp_path,
         check=True,
     )
+
+
+def test_h200_replay(tmp_path):
+    verifier = NATIVE.parent / "evaluation" / "h200-glm53" / "verify.py"
+    subprocess.run(
+        [sys.executable, "-I", "-B", str(verifier)],
+        cwd=tmp_path,
+        check=True,
+    )
