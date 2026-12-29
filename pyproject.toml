@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sglang-simulator-agentx"
+version = "0.8.2.dev0"
+description = "AgentX Weka causal replay and CPU hybrid cache experiments"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+readme = "README.md"
+dependencies = []
+
+[project.optional-dependencies]
+server = ["aiohttp>=3.10,<4"]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+agentx-sim = "sglang_simulator_agentx.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sglang_simulator_agentx = ["data/*.json.gz", "data/*.json", "data/hx/*.json.gz"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+pythonpath = ["src", "benchmark", "tools", "."]
+
+[tool.isort]
+profile = "black"
+known_first_party = ["sglang_simulator_agentx"]

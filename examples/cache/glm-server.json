@@ -1,0 +1,20 @@
+{
+  "version": "1.0.1",
+  "tp_size": 4,
+  "max_total_tokens": 163840,
+  "max_total_num_tokens": 163840,
+  "max_running_requests": 2,
+  "max_mamba_cache_size": 128,
+  "page_size": 256,
+  "chunked_prefill_size": 4096,
+  "mamba_track_interval": 256,
+  "mamba_radix_cache_strategy": "extra_buffer_lazy",
+  "hybrid_cache_checkpoints_level": 2,
+  "mamba_max_states_per_path": null,
+  "kv_cache_dtype": "bfloat16",
+  "enable_unified_memory": false,
+  "disable_overlap_schedule": false,
+  "schedule_policy": "fcfs",
+  "radix_eviction_policy": "lru",
+  "context_length": 98304
+}

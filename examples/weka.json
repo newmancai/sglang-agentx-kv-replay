@@ -1,0 +1,48 @@
+{
+  "panel": "example",
+  "source_sha256": "synthetic",
+  "trees": [
+    {
+      "idx": 0,
+      "priority": 1,
+      "trace": "example",
+      "root": "m0",
+      "rows": {
+        "m0": {
+          "seq": 0,
+          "session": "root",
+          "edges": [],
+          "floor": 0,
+          "delay": 0,
+          "inp": 128
+        },
+        "m1": {
+          "seq": 1,
+          "session": "root",
+          "edges": [
+            [
+              "m0",
+              "end",
+              0,
+              "same"
+            ]
+          ],
+          "floor": 30000,
+          "delay": 2000,
+          "inp": 192
+        }
+      },
+      "blocks": {
+        "m0": [
+          0,
+          1
+        ],
+        "m1": [
+          0,
+          1,
+          2
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# Preserve the original bytes of the frozen evaluation and source manifests.
+* -text
+*.gz binary

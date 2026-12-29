@@ -1,0 +1,16 @@
+--- a/tools/sglang-simulator/src/sglang_simulator/compat.py
++++ b/tools/sglang-simulator/src/sglang_simulator/compat.py
+@@ -321,7 +321,12 @@
+             ) and ep_size != target_ep_size:
+                 overrides["ep_size"] = target_ep_size
+         _validate_target_moe_args(target, effective_a2a, target_ep_size)
+-        overrides.update(CPU_ATTENTION_OVERRIDES)
++        # Layout validation needs the deployment backend even for a mock forward.
++        if not (
++            _server_option(target, "enable_unified_memory")
++            and _server_option(target, "attention_backend")
++        ):
++            overrides.update(CPU_ATTENTION_OVERRIDES)
+         for mapping in (CPU_MOE_OVERRIDES, CPU_SAMPLING_OVERRIDES):
+             for name, value in mapping.items():
+                 if _has_server_option(target, name, supported):

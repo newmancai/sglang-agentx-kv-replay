@@ -1,0 +1,39 @@
+SGLang Simulator AgentX, independent development build 0.8.2.dev0
+
+This project is an independent research prototype under Apache-2.0. It is
+not an official SGLang distribution. Implementation and test code have been
+modified for offline CPU simulation, component-level cache accounting,
+causal duration estimates, and boundary-based execution diagnostics.
+
+The Weka subsets are adapted from SemiAnalysisAI / AgentX,
+cc-traces-weka-062126-256k (Apache-2.0), revision
+8fecd2fc56694469f758f0afbbb6335ad3043740.
+https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k
+
+We selected complete anonymized trees, grouped AgentX chains, recorded
+public timing constraints and dependencies, deduplicated prefix blocks,
+added nonsemantic message projections, and separated output counts.
+The CPU package contains W1, W2 and HX public projections. Separate
+evaluation material covers W3, W4 and W5. Reference counters are for
+post-prediction verification only. No original text, model weights,
+private endpoints or credentials are bundled.
+
+Finite barrier semantics follow SemiAnalysisAI/agentx-harness at
+5133f98b0d1ee9bdf383fcc040fa22e01fc5f9d7. Policy comparisons follow
+sgl-project/sglang.
+
+src/sglang_simulator_agentx/srt.py contains selected Apache-2.0 SGLang
+functions and strategies from sgl-project/sglang, copyright SGLang authors.
+Source files under python/sglang/srt include mem_cache/evict_policy.py,
+mem_cache/prefill_checkpoint.py, mem_cache/unified_cache/components/mamba.py,
+mem_cache/allocation_sizing.py and arg_groups/overrides.py. Imports and
+type references were adapted for standalone CPU use. See docs/cache-audit.md
+for source fingerprints and the scope of the port.
+
+The native experiments use sgl-project/sglang under Apache-2.0.
+Simulator patches in native/p0 contain context from upstream commits
+48602b700b00aab999a28a1925c8012bec4c604a and
+d220950a76532e7a116dd59f5fc1c1e6023dbfb1, copyright SGLang authors.
+They preserve explicit layout settings and guard idle clock advances.
+See native/p04/NOTICE for the frozen replay fixtures and provenance.
+The upstream Rust tree is built separately. No model weights are included.

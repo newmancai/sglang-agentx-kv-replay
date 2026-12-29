@@ -1,0 +1,18 @@
+{
+  "context_length": 262144,
+  "max_total_tokens": 262144,
+  "max_running_requests": 2,
+  "chunked_prefill_size": 4096,
+  "max_mamba_cache_size": 41,
+  "hybrid_cache_checkpoints_level": 3,
+  "page_size": 1,
+  "schedule_policy": "fcfs",
+  "radix_eviction_policy": "tlru",
+  "radix_eviction_policy_config": "{\"threshold\":6144,\"next_prompt_estimate\":1024}",
+  "enable_priority_scheduling": true,
+  "disable_priority_preemption": true,
+  "enable_unified_memory": true,
+  "disable_overlap_schedule": false,
+  "tp_size": 1,
+  "protect_stateless_fork": true
+}

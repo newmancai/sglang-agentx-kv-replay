@@ -1,0 +1,6 @@
+W3 16 captures, 0 with differences {'admit': 3156, 'wrong_admit': 0, 'launch': 20418, 'wrong_launch': 0, 'width': 16019, 'wrong_width': 0, 'pool': 20418, 'wrong_pool': 0, 'state': 19159, 'wrong_state': 0, 'release': 3152, 'wrong_release': 0, 'refresh': 80, 'wrong_refresh': 0, 'free': 30630, 'wrong_free': 0, 'retract': 4, 'wrong_retract': 0}
+Previous mismatches {}
+W4 16 captures, 0 with differences {'admit': 3370, 'wrong_admit': 0, 'launch': 35528, 'wrong_launch': 0, 'width': 30645, 'wrong_width': 0, 'pool': 35528, 'wrong_pool': 0, 'state': 34008, 'wrong_state': 0, 'release': 3368, 'wrong_release': 0, 'refresh': 150, 'wrong_refresh': 0, 'free': 57983, 'wrong_free': 0, 'retract': 2, 'wrong_retract': 0}
+Previous mismatches {}
+W5 48 captures, 0 with differences {'admit': 6324, 'wrong_admit': 0}
+Previous mismatches {'wrong_admit': 60}

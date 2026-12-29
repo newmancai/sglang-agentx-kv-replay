@@ -1,0 +1,9 @@
+{
+  "at": "2026-12-28T15:28:52.508511+00:00",
+  "remote": "a2556d0a88c67ab9f7ce7b59e3bea5b9a1b773943813448f6aa4dbfa0c4cb154",
+  "files": {
+    "retry.patch": "3a49fcb91350d13c41523800a1996d447c1df20b04e10a5cdcffb8bad4784872",
+    "test_retry.py": "2b2223a43fd66306aae6fd33a7cebde20fb3bdfd0840bcf1a3a86213c123dcca",
+    "PLAN.md": "7c8127b004ea8081e692bb45b52b7183dabe13f83589472c840eaaa87359ac9d"
+  }
+}

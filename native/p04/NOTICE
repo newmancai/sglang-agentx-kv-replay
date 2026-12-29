@@ -1,0 +1,17 @@
+SGLang native CPU replay and Qwen comparisons, research build P0.4
+Apache-2.0. This is an independent experiment. No model weights or binaries are bundled.
+
+fixtures.zip includes an anonymized public input projection (W5S1) and a
+development-length distribution from SemiAnalysisAI / AgentX,
+cc-traces-weka-062126-256k, revision 8fecd2fc56694469f758f0afbbb6335ad3043740.
+https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k
+Public Weka turns retain block and session identities, relative arrival times
+and dependencies. Current replies and W5 output labels are excluded.
+The recorded-history control is synthetic. Scheduling semantics follow
+SemiAnalysisAI/agentx-harness at 5133f98b0d1ee9bdf383fcc040fa22e01fc5f9d7.
+
+Helper modules are drawn from the predecessor CPU pilot, Weka and AgentX
+tools. The calendar and runner configuration are extracted and formatted.
+Two minimal simulator patches include source context from sgl-project/sglang
+at d220950a76532e7a116dd59f5fc1c1e6023dbfb1, copyright SGLang authors.
+They preserve explicit layout metadata and guard idle clock advancement.

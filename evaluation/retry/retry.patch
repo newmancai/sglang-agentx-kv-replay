@@ -1,0 +1,27 @@
+--- a/src/sglang_simulator_agentx/boundary_replay.py
++++ b/src/sglang_simulator_agentx/boundary_replay.py
+@@ -105,6 +105,7 @@
+         idx = c.active[k][0]
+         c.log(step, "drop" if dropped else "state", k, c.nodes[idx].depth, idx)
+ 
++    retry = None
+     upcoming = []
+     for step, rows in steps(stream, c.active, upcoming):
+         kind, keys = rows[0][1:]
+@@ -190,10 +191,16 @@
+                     c.match(turns[k], probe=True)
+             phase += 1
+ 
++        # Consecutive deferrals of the same head share one boundary.
++        # A continued prefill can free a leaf before the next prefix match.
++        if retry is not None and kind == "extend" and not choice and len(c.active) < 2:
++            c.match(turns[retry], replay=replay[retry])
++        retry = None
+         for _, t, k in rows:
+             if decision and t in ("admit", "defer"):
+                 decision(c, step, k, t, decoded, replay, upcoming, done)
+             if t == "defer":
++                retry = k
+                 c.match(turns[k], replay=replay[k])
+             elif t == "admit":
+                 waiting.pop(k)

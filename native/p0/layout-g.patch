@@ -1,0 +1,16 @@
+--- a/tools/sglang-simulator/src/sglang_simulator/compat.py
++++ b/tools/sglang-simulator/src/sglang_simulator/compat.py
+@@ -102,7 +102,12 @@
+         else getattr(target, "device", None)
+     )
+     if device == "cpu" or is_cpu_engine_enabled():
+-        overrides.update(CPU_ATTENTION_OVERRIDES)
++        # Layout validation needs the deployment backend even for a mock forward.
++        if not (
++            _server_option(target, "enable_unified_memory")
++            and _server_option(target, "attention_backend")
++        ):
++            overrides.update(CPU_ATTENTION_OVERRIDES)
+     if mode == "decode":
+         overrides.update(SIMULATOR_DECODE_OVERRIDES)
+ 
