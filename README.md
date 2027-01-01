@@ -2,23 +2,30 @@
 
 [Open in ModelScope · 匿名轨迹与源码包](https://modelscope.cn/datasets/pastyou/sglang-agentx-kv-replay) · [魔搭 AI 公开赛 2027 课题 3.2](https://msdo-aiht2027-desk.ms.show/3.2.html) · [Apache-2.0](LICENSE) · 0.8.2.dev0
 
-本项目使用 AgentX Weka 多轮轨迹进行 CPU 闭环回放，比较离线仿真预测与 SGLang 真实服务的 KV 缓存命中率。仓库提供两组独立实验的代码与数据，包括 [GLM-5.3-Flash 在 H200 上的逐请求对照](evaluation/h200-glm53/README.md)和 [Qwen3.5-0.8B 在 RTX 5090 上的逐事件对照](native/p04/README.md)。
+用 AgentX Weka 多轮轨迹比较离线 CPU 仿真与 SGLang 真机的 KV 缓存命中率。仓库提供[全量匿名轨迹和录制长度](evaluation/kimi-weka/inputs)、[闭环回放器](src/sglang_simulator_agentx/replay.py)和[纯 CPU 仿真器](src/sglang_simulator_agentx/engine.py)。
+
+复算 [Kimi-K3.1-Pro 在 H200 上的固定长度实验](evaluation/kimi-weka/README.md)只需 Python 3.11 或 3.12 标准库。在仓库根目录运行以下命令，先重建 121 轮预测，再核对真机记录和逐轮表。
+
+```sh
+python -I -B evaluation/kimi-weka/verify.py
+```
 
 [轨迹格式](FORMAT.md) · [12 个评测子集](evaluation/inputs) · [原生调度和缓存调用链](native/CALL_CHAIN.md) · [CPU/GPU 事件对照](native/p04/events.csv) · [本地评测进度](docs/competition.md)
 
 ## 复现范围
 
-取自 [AgentX Weka](https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k) 的 W3–W5 共 36 棵请求树、101 条会话链、2,157 次请求。输入只含匿名块、合成消息和依赖关系。参考计数独立存放。详细处理方式见 [NOTICE](NOTICE)。
+[AgentX Weka](https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k) 的全量转换包含 393 棵请求树、9,602 条会话链、68,266 次请求。其中历史评测 W3–W5 覆盖 36 棵请求树、101 条会话链、2,157 次请求。匿名块与合成消息保留结构，无法还原原文。来源与处理方式见 [NOTICE](NOTICE)。
 
 | 入口 | 已验证范围 | 限制 |
 |---|---|---|
+| [H200 上的 Kimi-K3.1-Pro](evaluation/kimi-weka/README.md) | 原始 Weka 长度，保留树内时序的 85 轮命中逐条相同。加上受控压力组共 118/121 轮相同 | 固定长度、单容量 LRU。六组平均绝对误差 4.033 pp，近容量并发组高估 24.200 pp |
 | [H200 上的 GLM-5.3-Flash](evaluation/h200-glm53/README.md) | TP4 真机，460 条逐请求对账。最终九组的平均绝对误差 3.821 个百分点 | 单容量 LRU，短输出并发高估 22.924 个百分点 |
 | [原生 CPU 仿真](native/p0/README.md) | Qwen 与 GLM，两个上游提交，Python 树、分页、四策略压力用例和 overlap 时钟 | 合成输入验证实现差异，未评测线上时延 |
 | [Rust TreeCore 对账](native/p04/README.md) | Qwen3.5-0.8B，CPU 与 5090 两轮配对，控制组每轮 180 个事件语义一致 | 同版、串行、LRU。另有生成 token 改变下一轮前缀的反例 |
 | [未知输出闭环](native/p04/closed.py) | Weka 单树 22 个请求，工具等待、子代理依赖、回撤与采样停止 | 原生路径尚无四策略多容量的独立留出成绩 |
 | [独立 CPU 包](docs/cache-audit.md) | `agentx-sim` 保留历史回归，`resolve` 从本地配置解析 Qwen GDN 与 GLM KDA | 默认 CLI 使用独立模型。原生实验从源码目录运行 |
 
-## H200 实验结果
+## GLM-5.3-Flash 的 H200 实验结果
 
 [最终 156 条明细](evaluation/h200-glm53/final.csv) · [全部 460 条对账](evaluation/h200-glm53/paired.csv) · [分组评分](evaluation/h200-glm53/scores.csv) · [实验报告](evaluation/h200-glm53/REPORT.md) · [复现指南](evaluation/h200-glm53/REPRODUCE.md)
 
@@ -80,11 +87,11 @@ agentx-sim export HX2 -o hx2.json
 agentx-sim simulate hx2.json --seeds 8 --capacities 4041818112 4608417792 6151913472 -o hx2-pred.json
 agentx-sim history examples/recorded.json -o history.json
 agentx-sim simulate history.json -o history-pred.json
-python benchmark/weka.py examples/weka.json -o panel.json
+agentx-sim convert examples/weka.jsonl -o panel.json
 agentx-sim simulate panel.json -o panel-pred.json
 ```
 
-输入、命名、匿名块、录制历史、回放参数及 HiSim 兼容范围见[格式](FORMAT.md)。W1、W2、HX 是内置示例。另有 12 个独立验证面板，位于源码包的 `evaluation/inputs`，不随 wheel 安装。`benchmark/weka.py` 接收已由 AgentX 链识别器提取的公开依赖图和块 ID，示例给出最小结构。只使用已放行的历史，当前轮停止数不进入 CPU 模型。
+输入、命名、匿名块、录制历史、回放参数及 HiSim 兼容范围见[格式](FORMAT.md)。W1、W2、HX 是内置示例。另有 12 个独立验证面板，位于源码包的 `evaluation/inputs`，不随 wheel 安装。`agentx-sim convert` 直接转换原始 Weka JSONL，`benchmark/weka.py` 兼容已提取的依赖图。[本机 HTTP 冷启动测试](docs/cold-lru.md)覆盖匿名 Weka 和显式录制历史。常规预测自行采样停止数。Kimi 固定长度实验另行声明每轮生成预算。
 
 ## 独立复算
 

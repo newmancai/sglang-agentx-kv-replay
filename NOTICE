@@ -18,9 +18,22 @@ evaluation material covers W3, W4 and W5. Reference counters are for
 post-prediction verification only. No original text, model weights,
 private endpoints or credentials are bundled.
 
-Finite barrier semantics follow SemiAnalysisAI/agentx-harness at
-5133f98b0d1ee9bdf383fcc040fa22e01fc5f9d7. Policy comparisons follow
-sgl-project/sglang.
+src/sglang_simulator_agentx/weka_chains.py adapts chain detection,
+branch timing and finite barrier semantics from SemiAnalysisAI/agentx-harness
+at 5133f98b0d1ee9bdf383fcc040fa22e01fc5f9d7 (Apache-2.0).
+Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+The standalone implementation handles the v7 absolute timestamp layout
+and uses only disjoint input blocks to identify the initial preamble.
+evaluation/tables/weka-v7.csv retains per-tree counts from an earlier
+comparison with that loader. No output lengths or service labels are included
+in that table. Policy comparisons follow sgl-project/sglang.
+
+evaluation/kimi-weka/inputs contains an anonymized full-corpus projection
+of the Weka revision above and a separate mapping of recorded output counts.
+Only this fixed-work experiment declares those counts as input budgets.
+We added a deterministic selection, time and dependency controls, CPU
+predictions and relative timing and cache measurements from Kimi-K3.1-Pro
+on SGLang 1.0.1. The model weights and generated output IDs are excluded.
 
 src/sglang_simulator_agentx/srt.py contains selected Apache-2.0 SGLang
 functions and strategies from sgl-project/sglang, copyright SGLang authors.

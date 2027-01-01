@@ -8,12 +8,16 @@
 
 | 项目 | 已有证据 | 还欠什么 |
 | --- | --- | --- |
-| 轨迹和格式 | [字段约定](../FORMAT.md)覆盖到达、工具间隔、会话和链依赖。[上游读取](../evaluation/tables/upstream.csv)共 12 份、101 条链、2,157 轮 | 转换器从已提取的 AgentX 请求图起步。原始轨迹的链识别仍依赖外部步骤。上游加载器能读消息和长度，匿名消息重新分词不能还原精确输入 |
-| 闭环回放 | [日历](../src/sglang_simulator_agentx/clock.py)等待上一轮结束和其它依赖。[客户端测试](../test/test_replay.py)验证录制回复进入后继轮。真实客户端的 W5 提交序列核对 6,324 条 | 真机矩阵由冻结驱动完成，当前 HTTP CLI 用回环服务回归。还需要用发布版客户端从冷服务复跑原生最小例。校验范围是客户端提交的 ID 与服务返回长度 |
+| 轨迹和格式 | [原始 Weka 转换](../FORMAT.md)覆盖 393 棵树、9,602 条链和 68,266 轮。[上游读取](../evaluation/tables/upstream.csv)已验 12 份、101 条链、2,157 轮 | 匿名消息重新分词不能还原精确输入。精确回放使用块展开的 token ID。上游加载器验证范围仍为上述 12 份 |
+| 闭环回放 | [日历](../src/sglang_simulator_agentx/clock.py)等待上一轮结束和其它依赖。[冷启动回环](cold-lru.md)覆盖匿名块与显式历史。[Kimi 真机回放](../evaluation/kimi-weka/README.md)独立推进两侧时钟 | 校验客户端构造的 ID 摘要和服务返回计数。固定长度实验不验证未知输出长度下的停止模型 |
 | 首次检查的 LRU | 同一批 W5 请求三档分别相差 0.384、1.609、3.490 pp。单档比较方法见下表 | 题面没有单列 LRU 阈值。单组最大 24.236 pp，需要解释或降低这类偏差 |
 | CPU 仿真与四策略 | [执行器](../src/sglang_simulator_agentx/engine.py)、[缓存树](../src/sglang_simulator_agentx/cache.py)覆盖连续组批、Full KV、GDN、共池、回撤、LRU、SLRU、TLRU、Priority。[逐步比对](../evaluation/tables/steps.txt)共 102,752 行 | 已验证的主设置为 Qwen3.5-0.8B、RTX 5090、双运行位、优先级 FCFS。换模型、服务版本和布局要重新核对 |
 | HiSim | [时间表与原生 CPU 核对](../bridge/README.md)已覆盖合成短例和混合压力测试 | 主矩阵使用独立 CPU 引擎。尚未将整个 Weka 验收路径移入原生 HiSim |
 | 离线交付 | [安装说明](../README.md)、[计分程序](../benchmark/evaluate.py)、测试、[来源声明](../NOTICE)及 [Apache-2.0](../LICENSE) 齐全 | 原生实测只归档脱敏证据，未打包模型与原始机器环境。原生版四策略、多容量的独立留出评测尚待完成 |
+
+## 固定 Weka 长度的 LRU 对账
+
+[Kimi-K3.1-Pro 的 121 轮记录](../evaluation/kimi-weka/README.md)使用 Weka 的逐请求生成预算，真机与 CPU 分别推进到达与完成事件。保留树内原始时钟的 85 轮逐轮命中相同。相同的 12 个长输入改为串行时全部吻合，三树并发时有三轮高估，共 251,200 个命中 token，误差 24.200 pp。六组等权平均绝对误差 4.033 pp。该实验只有一个 LRU 容量，未计入下表 W5，也未测量未知输出长度的预测能力。
 
 ## 得分与暴露的风险
 

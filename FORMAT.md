@@ -2,9 +2,32 @@
 
 ## 输入从哪里来
 
-原始来源是 [SemiAnalysisAI AgentX Weka 256k](https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k)，协议 Apache-2.0。版本和修改范围见 [NOTICE](NOTICE)。选取完整匿名树，把链、相对到达下限和工具等待展开，将块序列按树内最长已知前缀去重。不同树的块编号属于不同命名空间。优先级是本轮实验赋值。本包没有原始对话内容，也没有声明覆盖全量 Weka。
+原始来源是 [SemiAnalysisAI AgentX Weka 256k](https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k)，协议 Apache-2.0。版本和修改范围见 [NOTICE](NOTICE)。仓库提供[全量匿名转换与独立长度表](evaluation/kimi-weka/inputs)和从原始 JSONL 重建的方法。原始对话内容不可恢复。
 
 开发样本使用 W1、W2 和 HX。正式样本在源码包的 `evaluation/inputs`，W3、W4、W5 各四个面板，每个面板包含三棵完整树。保存原始到达间隔和每轮依赖。W5 同一份请求图重复用于三档容量。评测侧的参考计数在 `evaluation/references`。先生成全部预测再打开参考，切勿把这些参考文件当作特征源。安装 wheel 不会安装参考计数。
+
+## 从原始 Weka 转换
+
+使用 [固定版本 traces.jsonl](https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k/resolve/8fecd2fc56694469f758f0afbbb6335ad3043740/traces.jsonl)。每行一棵完整的树，`block_size=64`、`hash_id_scope=local`，普通请求类型为 `s` 或 `n`。显式 `subagent` 的内部请求与主请求使用同一时间原点，`t` 和 `api_time` 的单位为秒，分组的 `duration_ms` 为毫秒。
+
+```sh
+agentx-sim convert traces.jsonl --panel weka-062126-256k -o agentx-weka-v7.json
+python benchmark/verify_weka.py agentx-weka-v7.json --check-inputs
+agentx-sim convert traces.jsonl --trees 62 269 72 --priorities 1 2 0 --panel W5S1 -o W5S1.json
+agentx-sim simulate W5S1.json --policies lru -o W5S1-lru.json
+```
+
+- 不给 `--trees` 时逐树转换全文件。给出从 0 开始的行号后，按参数顺序输出完整树。树间没有可用的全局时钟，根时间均归零。全量文件用于分发和选样，直接联跑会让所有根同时起步。建议先用小面板控制并发。
+- 优先级是实验输入。默认全为 0，比较 Priority 时用 `--priorities` 逐树指定。不同树的同号块相互隔离。相同树内保留最长已知前缀。压缩存储父节点与执行依赖分开处理。
+- 可读 `.jsonl.gz`，可写 `.json.gz`。使用上游加载器时请给解压后的 JSON。源摘要覆盖解压后的完整 JSONL，包括未选择的行，仅供核验。工具拒绝覆盖文件，遇到损坏的选中记录时报告行号并清理本次未完成的输出。
+- 分链参考 [AgentX](https://github.com/semianalysisai/agentx-harness/tree/5133f98b0d1ee9bdf383fcc040fa22e01fc5f9d7/src/aiperf/dataset/loader)。同模型且已经结束的最长匹配链优先，发生上下文压缩时再检查旧链尾是否仍有后继。起始请求仅在其块与余下请求全部不相交时作为独立前导调用处理。原始 `out`、回复、命中和 TTFT 不参与分链或预测。
+- `tool_gap_ns` 是同链本轮开始减去上轮录制结束的非负间隔，包含工具等待和其他空闲时间，无法单独分离纯工具延迟。离线建图使用录制区间判断重叠，不向预测器导出逐请求 `api_time`。同链等待上轮结束，跨链分别记录派生、父轮结束、已完成的其他链和汇合条件。到达下限含已录制的等待，不能再无条件叠加一遍。
+
+固定版本实测覆盖 393 棵树、9,602 条链、68,266 个请求。校验脚本先对照[既有 AgentX 逐树计数](evaluation/tables/weka-v7.csv)，再按请求键核对 W1–W5 和 HX 共 24 个面板、3,839 轮的还原块序列、会话、时钟及依赖。全量文件的优先级按默认 0 比较。这是轨迹回归，不计入命中率成绩。
+
+[Kimi 固定长度实验](evaluation/kimi-weka/README.md)单独读取录制的 `out`，把它作为 CPU 和 SGLang 双方事先约定的生成长度。自然停止预测路径不读这张长度表，两种实验分开计分。
+
+`--check-inputs` 只在核验阶段展开新转换的匿名块，按历史实验恢复 W3–W5 各面板的优先级，并与已归档的 5090 客户端提交长度和 token 摘要比对。2,157 个请求在不同策略和容量下共 12,844 条提交记录，全部一致。无需启动服务或使用 GPU。
 
 ## 导出与记录历史
 

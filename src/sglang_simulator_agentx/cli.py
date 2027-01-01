@@ -141,6 +141,24 @@ def write(data, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("convert", help="Convert raw AgentX Weka JSONL to agentic-trace")
+    p.add_argument("source", type=Path, help="Weka v7 traces.jsonl[.gz]")
+    p.add_argument(
+        "--trees",
+        nargs="+",
+        type=int,
+        help="Zero-based tree indices in panel order (default: all)",
+    )
+    p.add_argument(
+        "--priorities",
+        nargs="+",
+        type=int,
+        help="One priority per selected tree (default: 0)",
+    )
+    p.add_argument("--panel", default="weka")
+    p.add_argument(
+        "-o", "--output", required=True, type=Path, help="New .json or .json.gz file"
+    )
     p = sub.add_parser("resolve", help="Resolve local HF and SRT JSON snapshots")
     p.add_argument("server_info", type=Path)
     p.add_argument("--model-config", type=Path, required=True)
@@ -225,6 +243,21 @@ def main():
     args = parser.parse_args()
     if args.output.exists():
         parser.error(f"Existing output {args.output}")
+    if args.cmd == "convert":
+        from .weka import convert_file
+
+        try:
+            trees, chains, turns = convert_file(
+                args.source,
+                args.output,
+                trees=args.trees,
+                priorities=args.priorities,
+                panel=args.panel,
+            )
+        except (OSError, EOFError, ValueError) as exc:
+            parser.error(str(exc))
+        print(f"{trees} trees, {chains} conversations, {turns} turns -> {args.output}")
+        return
     if args.cmd == "resolve":
         from .server_config import resolve
 

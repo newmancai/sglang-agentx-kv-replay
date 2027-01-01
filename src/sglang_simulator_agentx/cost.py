@@ -13,8 +13,17 @@ GROWTH = (512, 1536, 4096, 16384)
 
 
 def output_limit(t, profile):
+    # A fixed-length workload can declare its per-request generation budgets
+    # before replay. Never derive these from the target server's responses.
+    budgets = profile.get("request_budgets")
+    cap = profile.get("max_new_tokens", 32768)
+    if budgets is not None:
+        budget = budgets[t.key]
+        if type(budget) is not int or not 1 <= budget <= cap:
+            raise ValueError(f"Invalid public generation budget for {t.key}")
+        cap = budget
     return min(
-        profile.get("max_new_tokens", 32768),
+        cap,
         profile.get("context_length", 262144) - t.size - 2,
     )
 
@@ -77,7 +86,9 @@ class StopSampler:
 
     def __init__(self, profile, turns, seed):
         self.profile = profile
-        self.turns = turns
+        # A later explicit prompt may contain this turn's recorded reply.
+        # Retain only prompts actually admitted, never the entire trace.
+        self.turns = {}
         self.index = seed - 32027
         self.history = {}
 
@@ -100,6 +111,7 @@ class StopSampler:
             center = median(min(limit, max(1, bank[int(q * len(bank))])) for q in qs)
             base = 0.65 * out + 0.35 * center
             out = min(limit, max(1, round(max(0.15 * base, base + residual / 2))))
+        self.turns[t.key] = t
         self.history[t.key] = out, residual
         return out
 

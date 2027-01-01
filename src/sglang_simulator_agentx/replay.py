@@ -14,13 +14,15 @@ def validate_lengths(turns, lengths):
         raise ValueError("Lengths must match all request keys")
 
 
-async def replay(turns, lengths, submit):
+async def replay(turns, lengths, submit, *, on_start=None):
     """No polling, sleep only until a gate or a response becomes available."""
     validate_lengths(turns, lengths)
     cal = Calendar(turns)
     pending = {}
     rows = {}
     origin = perf_counter_ns()
+    if on_start is not None:
+        on_start(origin)  # Same-process observers only, never a remote clock.
 
     async def complete(k):
         meta = await submit(turns[k], lengths[k])
@@ -74,7 +76,7 @@ async def replay(turns, lengths, submit):
     return list(rows.values())
 
 
-async def server_replay(turns, lengths, url):
+async def server_replay(turns, lengths, url, *, on_start=None):
     import json
 
     import aiohttp
@@ -126,7 +128,7 @@ async def server_replay(turns, lengths, url):
                 response.raise_for_status()
                 return (await response.json())["meta_info"]
 
-        rows = await replay(turns, lengths, submit)
+        rows = await replay(turns, lengths, submit, on_start=on_start)
         for row in rows:
             row["digest"] = digests[row["key"]]
         return rows
