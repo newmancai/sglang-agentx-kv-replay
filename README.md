@@ -6,6 +6,12 @@
 
 [技术路线与下一轮实验](docs/roadmap.md) · [全量匿名轨迹和录制长度](evaluation/kimi-weka/inputs) · [闭环回放器](src/sglang_simulator_agentx/replay.py) · [独立 CPU 引擎](src/sglang_simulator_agentx/engine.py)
 
+## 2027-01-02 · DeepSeek-V4.1-Flash 临界容量回放
+
+[三组 Weka 结果和复算方法](evaluation/hisim-dsv41/README.md) · [664 条逐请求配对](evaluation/hisim-dsv41/requests.csv)
+
+固定录制输出长度，前两组 408 条逐条吻合。将长短输入交错、客户端峰值并发提高到 8，192 次回访的发送间隔按整页输入量计算均在 388 万到 409 万 token 之间。256 条请求的真机命中率为 **63.1253%**，HiSim 为 **60.1864%**，低估 **2.9389 个百分点**。第四轮低估 7.0163 个百分点。
+
 ## 2027-01-02 · GLM-5.3-Flash 三方对照
 
 [九组结果与误差来源](evaluation/hisim-glm53/README.md) · [逐请求结果](evaluation/hisim-glm53/requests.csv) · [原生回放与离线核验](evaluation/hisim-glm53/REPRODUCE.md)
