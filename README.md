@@ -6,6 +6,12 @@
 
 [技术路线与下一轮实验](docs/roadmap.md) · [全量匿名轨迹和录制长度](evaluation/kimi-weka/inputs) · [闭环回放器](src/sglang_simulator_agentx/replay.py) · [独立 CPU 引擎](src/sglang_simulator_agentx/engine.py)
 
+## 2027-01-02 · Weka 并发对照
+
+[九组实验与复核方法](evaluation/hisim-dsv41/sweep/README.md) · [分轮汇总](evaluation/hisim-dsv41/sweep/summary.csv) · [2,331 条配对记录](evaluation/hisim-dsv41/sweep/requests.csv)
+
+固定 Weka 录制输出长度，在 400 万 token 容量附近改变并发度和放行间隔。4 并发单次试验中，真机 KV 命中率为 **37.11%**，HiSim 为 **25.47%**，低估 **11.64 个百分点**。第 66 条请求首次出现分歧。
+
 ## 2027-01-02 · DeepSeek-V4.1-Flash 临界容量回放
 
 [三组 Weka 结果和复算方法](evaluation/hisim-dsv41/README.md) · [664 条逐请求配对](evaluation/hisim-dsv41/requests.csv)
