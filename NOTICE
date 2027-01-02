@@ -59,3 +59,9 @@ Historical patches apply separately to the 0.8.1 sources at 30b9cef.
 The public replay tool reads the original sources, cache test, license and
 notice from evaluation/h200-glm53/frozen/base-0.8.1.zip for offline use.
 The replay client was adapted for loopback-only, dedicated experiments.
+
+evaluation/hisim-glm53 adds anonymized simulator events and derived scores
+for the same public Weka projections. The adapter uses the external SGLang
+Simulator at 48602b700b00aab999a28a1925c8012bec4c604a. Model configuration,
+weights and upstream binaries are not bundled with this experiment.
+The separate R160 comparison publishes aggregate counts only.

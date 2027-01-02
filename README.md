@@ -2,7 +2,25 @@
 
 [Open in ModelScope · 匿名轨迹与源码包](https://modelscope.cn/datasets/pastyou/sglang-agentx-kv-replay) · [魔搭 AI 公开赛 2027 课题 3.2](https://msdo-aiht2027-desk.ms.show/3.2.html) · [Apache-2.0](LICENSE) · 0.8.2.dev0
 
-用 AgentX Weka 多轮轨迹比较离线 CPU 仿真与 SGLang 真机的 KV 缓存命中率。仓库提供[全量匿名轨迹和录制长度](evaluation/kimi-weka/inputs)、[闭环回放器](src/sglang_simulator_agentx/replay.py)和[纯 CPU 仿真器](src/sglang_simulator_agentx/engine.py)。
+用 AgentX Weka 多轮轨迹检验 CPU 仿真能否预测 SGLang 真机的 KV 缓存命中率。主线复用 **SGLang HiSim 的调度器与缓存树**，项目负责构造相同工作量、采集真机对照和定位首个误差来源。独立 CPU 引擎保留为回归基线，现有 `agentx-sim` 命令仍使用它。
+
+[技术路线与下一轮实验](docs/roadmap.md) · [全量匿名轨迹和录制长度](evaluation/kimi-weka/inputs) · [闭环回放器](src/sglang_simulator_agentx/replay.py) · [独立 CPU 引擎](src/sglang_simulator_agentx/engine.py)
+
+## 2027-01-02 · GLM-5.3-Flash 三方对照
+
+[九组结果与误差来源](evaluation/hisim-glm53/README.md) · [逐请求结果](evaluation/hisim-glm53/requests.csv) · [原生回放与离线核验](evaluation/hisim-glm53/REPRODUCE.md)
+
+复用四卡 H200 的 156 条记录，在单容量 LRU 下比较两条 CPU 路径。两者使用相同的八组预测长度时，HiSim 的九组平均绝对误差为 **3.572 个百分点**，独立引擎为 **3.821 个百分点**。短、长输出并发两组贡献 HiSim 绝对误差之和的 87.6%。
+
+按旧客户端预设的逐条上限回放，HiSim 的 156 条命中量全部吻合。该上限与 Weka 原始 `out` 在这批请求中逐条不同。下一轮将给两侧相同的 Weka 录制长度，并重新采集真机结果。当前尚无这项 GLM 对照或官方隐藏集分数。
+
+在仓库根目录用 Python 3.11 或 3.12 标准库核验已归档的 171 轮原生回放，无需 GPU。
+
+```sh
+python -I -B evaluation/hisim-glm53/verify.py
+```
+
+## 其他实验
 
 复算 [Kimi-K3.1-Pro 在 H200 上的固定长度实验](evaluation/kimi-weka/README.md)只需 Python 3.11 或 3.12 标准库。在仓库根目录运行以下命令，先重建 121 轮预测，再核对真机记录和逐轮表。
 
@@ -31,7 +49,7 @@ python -I -B evaluation/kimi-weka/verify.py
 
 在 4 张 H200 上以 SGLang 1.0.1、TP4 和单容量 LRU 运行 GLM-5.3-Flash，KV 池与 KDA 状态池分开配置。最终九组覆盖 8 棵 Weka 树、156 次回放、8,264,768 个输入 token。预测端仅获得统一输出上限。封存的旧版基线、上限取半和均匀分层抽样分别得到 24.011、6.661、3.821 个百分点的平均绝对误差。最大绝对误差为 22.924 个百分点，出现在短输出并发组。开发版重新解析配置后，八个种子的命中数与封存抽样结果逐请求相同。计时、缓存语义和输出先验均有变化。
 
-这组结果来自独立 CPU 仿真器和真实 SGLang 服务的配对。原生 Rust TreeCore 的跨设备验证使用 Qwen。两套证据分开记录，H200 结果仍未达到四策略、多容量的比赛验收要求。
+上述历史结果来自独立 CPU 仿真器和真实 SGLang 服务的配对。[新增的原生 HiSim 回放](evaluation/hisim-glm53/README.md)沿用同批真机记录。Qwen 的 Rust TreeCore 跨设备事件验证单独归档。四策略、多容量的原生评测仍待完成。
 
 ## 无 GPU 复查
 

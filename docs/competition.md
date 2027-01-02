@@ -2,7 +2,7 @@
 
 本页按[课题 3.2 详情](https://msdo-aiht2027-desk.ms.show/3.2.html)整理。结果均是本地公开 Weka 子集上的复验。0.8.1 在看到 W5 后修订已知执行的重建器，沿用 0.8.0 读分前固定的自主预测。没有接触主办方的隐藏集。
 
-**当前判断**　可演示从轨迹到 CPU 仿真和真机核分的完整流程。W5 的平均、最差误差均未达标。最应先解决的是宽档多会话竞争时的共同低估。
+**当前判断**　可演示从轨迹到 CPU 仿真和真机核分的完整流程。按[技术路线](roadmap.md)，优先在原生 HiSim 上用 Weka 录制长度完成同负载的真机配对。下方 W5 矩阵属于独立引擎的历史回归，平均、最差误差均未达标。公开题面尚未明确留出集是否提供当前轮输出长度，分开报告给定预算与未知长度实验。
 
 ## 逐项检查
 
@@ -12,7 +12,7 @@
 | 闭环回放 | [日历](../src/sglang_simulator_agentx/clock.py)等待上一轮结束和其它依赖。[冷启动回环](cold-lru.md)覆盖匿名块与显式历史。[Kimi 真机回放](../evaluation/kimi-weka/README.md)独立推进两侧时钟 | 校验客户端构造的 ID 摘要和服务返回计数。固定长度实验不验证未知输出长度下的停止模型 |
 | 首次检查的 LRU | 同一批 W5 请求三档分别相差 0.384、1.609、3.490 pp。单档比较方法见下表 | 题面没有单列 LRU 阈值。单组最大 24.236 pp，需要解释或降低这类偏差 |
 | CPU 仿真与四策略 | [执行器](../src/sglang_simulator_agentx/engine.py)、[缓存树](../src/sglang_simulator_agentx/cache.py)覆盖连续组批、Full KV、GDN、共池、回撤、LRU、SLRU、TLRU、Priority。[逐步比对](../evaluation/tables/steps.txt)共 102,752 行 | 已验证的主设置为 Qwen3.5-0.8B、RTX 5090、双运行位、优先级 FCFS。换模型、服务版本和布局要重新核对 |
-| HiSim | [时间表与原生 CPU 核对](../bridge/README.md)已覆盖合成短例和混合压力测试 | 主矩阵使用独立 CPU 引擎。尚未将整个 Weka 验收路径移入原生 HiSim |
+| HiSim | [GLM 原生对账](../evaluation/hisim-glm53/README.md)覆盖 156 条历史请求。八种子 MAE 3.572 pp，已知客户端上限时逐条吻合 | 这批使用合成生成上限。原始 Weka 长度的 GLM 对照和四策略多容量矩阵均待采集 |
 | 离线交付 | [安装说明](../README.md)、[计分程序](../benchmark/evaluate.py)、测试、[来源声明](../NOTICE)及 [Apache-2.0](../LICENSE) 齐全 | 原生实测只归档脱敏证据，未打包模型与原始机器环境。原生版四策略、多容量的独立留出评测尚待完成 |
 
 ## 固定 Weka 长度的 LRU 对账
@@ -55,6 +55,6 @@ python benchmark/verify_boundaries.py --wave W5
 
 ## 下一次检查之前
 
-1. 先用发布版客户端在冷启的 SGLang 上完成匿名轨迹与显式录制历史各一个 LRU 小样。逐轮验证前驱、工具等待、提交 token、命中与入场位置。保留真实停止文件和 CPU 输入的隔离。
+1. 用 [Weka 原始预算计划](../evaluation/hisim-glm53/REPRODUCE.md)在冷启的 GLM 服务和 HiSim 上重新配对，逐轮验证前驱、工具等待、提交 token、命中与入场位置。旧真机计数只用于旧预算回归。
 2. 保持缓存机制稳定，优先测量竞争会话累计停止偏差、谁先完成和解锁、下次入场前的插入请求。按 W5S4 宽档的模式构造开发测试，在新树上封存后盲评四策略多档，不用 W5 选报参数。
 3. 在独立留出验证完成后，按主办方要求提交固定版本。当前为开发快照，详见 [GitHub 源码](https://github.com/newmancai/sglang-agentx-kv-replay) 和 [魔搭数据集](https://modelscope.cn/datasets/pastyou/sglang-agentx-kv-replay)。
